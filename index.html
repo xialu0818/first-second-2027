@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#06091a">
+<meta name="description" content="一场从 2026 到 2027 的互动跨年之旅。拨动天文钟，向过去告别，把心愿送给未来。">
+<title>Beyond 2026 · 越过时间</title>
+<link rel="icon" href="assets/orbit.svg" type="image/svg+xml">
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body data-mode="home">
+<canvas id="universe" aria-label="黄金天文钟与星空"></canvas>
+<div id="load"><div class="logo"></div><span>BEYOND 2026</span><progress value="5" max="100"></progress><small id="status">正在点亮星轨</small></div>
+<header id="bar">
+ <button id="home" class="brand" aria-label="返回首页"><span class="logo"></span><span>BEYOND <b>2026</b></span></button>
+ <nav>
+  <button class="round" id="pause" data-icon="pause" aria-label="暂停" title="暂停或继续（空格）" hidden></button>
+  <button class="round" id="music" data-icon="sound" aria-label="静音" title="音乐（M）"></button>
+  <button class="round" id="preferences" data-icon="settings" aria-label="设置" title="设置"></button>
+  <button class="round" id="screen" data-icon="expand" aria-label="全屏" title="全屏（F）"></button>
+  <button class="round" id="exit" data-icon="close" aria-label="退出当前模式" title="退出（Esc）" hidden></button>
+ </nav>
+</header>
+<main id="landing" hidden>
+ <div class="heading"><i></i><h1>越过时间</h1><i></i></div>
+ <div class="timer"><span id="until">距离 2027</span><em id="days">00</em>天<em id="hours">00</em>时<em id="minutes">00</em>分<em id="seconds">00</em>秒</div>
+ <button class="gold" id="start" data-icon="play"><span>开启时间之旅</span></button>
+ <div class="modes">
+  <button id="gesture" data-icon="hand">手势模式</button>
+  <button id="wish" data-icon="star">许下心愿</button>
+  <button id="live" data-icon="live">跨年现场</button>
+ </div>
+</main>
+<div id="story" hidden>
+ <div id="past"></div>
+ <div id="blessing"><em></em><span></span><i></i></div>
+ <div id="backwards"></div>
+ <div id="tip"></div>
+</div>
+<section id="controls" hidden>
+ <button id="replay" data-icon="replay">重播</button>
+ <input id="seek" type="range" step="0.01" value="0" min="0" max="45" aria-label="播放进度">
+ <output id="elapsed">00:00 / 00:45</output>
+ <button data-icon="share" id="share">分享</button>
+</section>
+<section id="hands" hidden>
+ <div id="guide"></div>
+ <div class="actions"><button id="handStep" class="gold"></button><button id="disableCamera" hidden>关闭摄像头</button></div>
+</section>
+<section id="waiting" hidden>
+ <small>北京时间 · 2027 年 1 月 1 日</small><strong id="remaining"></strong>
+ <span>最后 18 秒自动开场，请保持页面在前台</span>
+ <button id="tryNow" data-icon="play">提前体验</button>
+</section>
+<dialog id="settings">
+ <button class="x" data-icon="close" aria-label="关闭设置"></button>
+ <h2>播放设置</h2>
+ <label>画面质量<select id="quality"><option value="-1">自动适配</option><option value="3">极致</option><option value="2">高清</option><option value="1">均衡</option><option value="0">流畅</option></select></label>
+ <label>音乐与音效<input type="range" id="volume" min="0" max="1" step="0.01" value=".75"></label>
+ <label class="check">减弱强光和镜头运动<input type="checkbox" id="soft"></label>
+ <p>影片时长 45 秒，含闪光、碎片和低频音效。跨年现场使用设备时钟。</p>
+ <button class="outline" id="copySite" data-icon="share">分享此作品</button>
+</dialog>
+<dialog id="letter">
+ <button class="x" data-icon="close" aria-label="关闭"></button>
+ <h2>许下心愿</h2>
+ <label>写给谁<input id="person" maxlength="18" placeholder="你的名字，或想祝福的人"></label>
+ <label>想把什么留在 2026？<textarea id="regret" rows="2" maxlength="64" placeholder="放下遗憾，让它随时间散去"></textarea></label>
+ <label>想把什么带到 2027？<textarea id="hope" rows="2" maxlength="80" placeholder="愿所有期待，都有回响"></textarea></label>
+ <label class="check">在本机记住这份心愿<input id="remember" type="checkbox"></label>
+ <p>分享链接只包含名字和新年愿望，拿到链接的人都可以读到。告别的话仅在本机展示。</p>
+ <div class="actions"><button class="outline" id="gift" data-icon="share">分享祝福</button><button id="wishPlay" class="gold" data-icon="play">播放心愿</button></div>
+</dialog>
+<dialog id="sharing">
+ <button class="x" data-icon="close" aria-label="关闭"></button>
+ <h2>分享星光</h2>
+ <label id="siteLabel" hidden>作品的公开网址<input id="domain" placeholder="https://你的域名/项目名/"></label>
+ <div id="qr"></div>
+ <p id="qrInfo"></p>
+ <input id="link" readonly aria-label="分享链接">
+ <div class="actions"><button id="copy" class="outline" data-icon="link">复制链接</button><button class="gold" id="download" data-icon="down">保存二维码</button></div>
+</dialog>
+<dialog id="consent">
+ <button class="x" data-icon="close" aria-label="关闭"></button>
+ <h2>用手掌控时间</h2>
+ <p>将双手放在前置摄像头前，按画面提示做动作。识别模型在设备上运行，画面不上传、不保存。</p>
+ <p>首次开启需载入约 18 MB 的识别资源。不方便打开摄像头时，也可以触摸屏幕或使用鼠标。</p>
+ <button id="withCam" class="gold" data-icon="hand">开启摄像头</button>
+ <button id="withTap" class="outline">使用触控模式</button>
+</dialog>
+<dialog id="arrived">
+ <button class="x" data-icon="close" aria-label="关闭"></button>
+ <h2>新年快乐</h2>
+ <p>北京时间已进入 2027 年。再看一次时间破碎、星辰重聚的瞬间吧。</p>
+ <button id="afterPlay" class="gold" data-icon="play">重温跨年</button>
+</dialog>
+<div id="notice" role="status" hidden></div>
+<audio id="track" src="assets/time.mp3" preload="auto" playsinline></audio>
+<script src="vendor/qrcode.js"></script>
+<script src="shaders/scene.js"></script>
+<script src="src/cosmos.js"></script>
+<script src="src/renderer.js"></script>
+<script src="src/gestures.js"></script>
+<script src="src/app.js"></script>
+</body></html>

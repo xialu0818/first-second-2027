@@ -1,0 +1,7 @@
+const fs=require('fs'),path=require('path')
+process.chdir(path.resolve(__dirname,'..'))
+const code=['src/cosmos.js','shaders/scene.js'].map(n=>fs.readFileSync(n,'utf8')).join('\n')
+const {makeCosmos,programs,sharedGL}=new Function(code+'\nreturn {makeCosmos,programs,sharedGL}')()
+fs.mkdirSync('../Beyond-Work',{recursive:true})
+for(let [key,a] of Object.entries(makeCosmos()))fs.writeFileSync('../Beyond-Work/'+key+'.bin',Buffer.from(a.buffer))
+fs.writeFileSync('../Beyond-Work/scene.json',JSON.stringify({programs,sharedGL}))
