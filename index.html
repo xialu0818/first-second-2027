@@ -43,9 +43,29 @@
  <output id="elapsed">00:00 / 00:45</output>
  <button data-icon="share" id="share">分享</button>
 </section>
-<section id="hands" hidden>
- <div id="guide"></div>
- <div class="actions"><button id="handStep" class="gold"></button><button id="disableCamera" hidden>关闭摄像头</button></div>
+<aside id="cameraPanel" hidden aria-label="手势识别">
+ <div class="cameraBar">
+  <span id="cameraStatus" role="status"></span>
+  <button id="togglePreview" aria-expanded="true" aria-controls="viewfinder" aria-label="隐藏预览" title="隐藏预览" data-icon="eye"></button>
+ </div>
+ <div id="viewfinder">
+  <canvas id="skeleton" aria-hidden="true"></canvas>
+  <div class="corners" aria-hidden="true"></div>
+ </div>
+ <select id="cameraList" hidden aria-label="选择摄像头"></select>
+</aside>
+<section id="hands" hidden aria-label="手势操作">
+ <div class="handMeter">
+  <span id="handNumber">01 / 06</span>
+  <div id="handProgress" role="progressbar" aria-label="当前动作完成进度" aria-valuemin="0" aria-valuemax="100"><span></span></div>
+ </div>
+ <div id="guide" aria-live="polite"></div>
+ <div id="handHint" role="status"></div>
+ <div class="actions">
+  <button id="handStep" class="gold"></button>
+  <button id="disableCamera" hidden>关闭摄像头</button>
+  <button id="retryCamera" hidden>重新开启</button>
+ </div>
 </section>
 <section id="waiting" hidden>
  <small>北京时间 · 2027 年 1 月 1 日</small><strong id="remaining"></strong>
@@ -83,7 +103,7 @@
 <dialog id="consent">
  <button class="x" data-icon="close" aria-label="关闭"></button>
  <h2>用手掌控时间</h2>
- <p>将双手放在前置摄像头前，按画面提示做动作。识别模型在设备上运行，画面不上传、不保存。</p>
+ <p>先把一只手完整放进镜头。看到金色连线后，跟随提示做动作。预览可收起，画面仅在本机识别，不上传、不保存。</p>
  <p>首次开启需载入约 18 MB 的识别资源。不方便打开摄像头时，也可以触摸屏幕或使用鼠标。</p>
  <button id="withCam" class="gold" data-icon="hand">开启摄像头</button>
  <button id="withTap" class="outline">使用触控模式</button>

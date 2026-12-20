@@ -1,6 +1,8 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const icons={
+ eye:'M2 12Q12-3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+ eyeOff:'M3 3L21 21M4 9l-2 3Q8 21 16 18M8 6Q16 3 22 12L19 16M10 10a3 3 0 0 0 4 4',
  play:'M6 4Q6 2 8 3L21 11Q22 12 21 13L8 21Q6 22 6 20Z',
  sound:'M2 10v4m5-8v12m5-15v18m5-15v12m5-8v4',
  mute:'M2 10v4m5-8v12m5-15v18m4-12 6 6m0-6-6 6',
@@ -32,7 +34,7 @@ function formatTime(n){
 let scene,mode='home',t=-1,m=0,winding=0,paused=false,live=false,ending=false,muted=false;
 let startAt=0,origin=0,auto=matchMedia('(pointer:coarse)').matches?1:2,dirty=true;
 let pos=[0,0],target=[0,0],hold=0,drag=null,reversing=false,reverseAt=0,startedReverse=0;
-let holdTimer,hudTimer,noticeTimer,cameraStop=null,step=0,stepAt=0,canStep=true,rotated=0,lastAngle=null,stable=0,camLoaded=false;
+let holdTimer,hudTimer,noticeTimer,cameraStop=null,step=0,stepAt=0,canStep=true,rotated=0,lastAngle=null;
 let draft={name:'',wish:'',past:''},shared=null,guest=false;
 const saveKey='beyond:time:v1',isWeb=/^https?:$/.test(location.protocol);
 const localHost=/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
@@ -54,7 +56,13 @@ function refreshClock(){
 
 }
 refreshClock();setInterval(refreshClock,500);
-function stopCam(){if(cameraStop)cameraStop();cameraStop=null;camLoaded=false;show('disableCamera',false)}
+function stopCam(){
+ if(cameraStop)cameraStop();
+ cameraStop=null;cameraPhase=cameraNote='';
+ show('cameraPanel',false);show('cameraList',false);show('disableCamera',false);
+ $('cameraList').replaceChildren();
+ $('skeleton').width=1;
+}
 function hud(){
  clearTimeout(hudTimer);body.classList.remove('away');
  if(mode==='movie'&&!paused&&!ending&&!dialogOpen())hudTimer=setTimeout(()=>{if(!dialogOpen()&&!paused&&!ending)body.classList.add('away')},2400)
@@ -248,15 +256,56 @@ const stages=[
  ['张开双手，释放新年烟花','释放烟花',15.55,17.51],
  ['双手比心，送出新年祝福','送出祝福',18,33.6]
 ];
+const meter=gestureMeter();
+let cameraPhase='',cameraNote='',seenAt=-Infinity,searchSince=null;
+function setText(id,value){
+ const el=$(id);
+ if(el.textContent!==value)el.textContent=value;
+}
+function progressHand(fraction){
+ const n=Math.round(clamp(fraction,0,1)*100);
+ const bar=$('handProgress');
+ if(bar.getAttribute('aria-valuenow')===String(n))return;
+ bar.setAttribute('aria-valuenow',String(n));
+ bar.firstElementChild.style.transform='scaleX('+n/100+')';
+}
+function cameraStatus(text,tone='waiting'){
+ setText('cameraStatus',text);
+ if($('cameraPanel').dataset.tone!==tone)$('cameraPanel').dataset.tone=tone;
+}
+function setHint(text){
+ setText('handHint',text);
+ $('handHint').classList.toggle('warning',!!cameraNote);
+}
+function handInstruction(){
+ if(!cameraStop)return step===1?'沿着表盘画圈，或点击下方按钮':step===2?'双指捏合，或点击下方按钮':'轻触画面，'+stages[step][0].split('，').pop();
+ return stages[step][0];
+}
+const cameraPhases={
+ permission:['等待授权','请允许浏览器使用摄像头'],
+ video:['相机已连接','正在接收画面…'],
+ model:['载入模型','首次加载需要一些时间，可先用下方按钮'],
+ detect:['开始识别','正在分析第一帧画面…']
+};
 function guide(){
- const text=stages[step][0];
- $('guide').textContent=cameraStop?(camLoaded?text:'正在等待授权并加载手势模型…'):(step===1?'沿着表盘画圈，或点击下方按钮':step===2?'双指捏合，或点击下方按钮':'轻触画面，'+text.split('，').pop());
- $('handStep').textContent=canStep?stages[step][1]:'时间流转中…';show('disableCamera',!!cameraStop);
+ const current=canStep?step:step-1;
+ setText('handNumber',pad(current+1)+' / '+pad(stages.length));
+ setText('guide',canStep?handInstruction():stages[current][1]+' · 已完成');
+ setText('handStep',canStep?stages[step][1]:'时间流转中…');
+ $('handStep').disabled=!canStep;
+ show('disableCamera',!!cameraStop);
+ show('retryCamera',!cameraStop&&(isWeb||!!window.inlineHands));
+ setText('retryCamera',cameraNote?'重新开启':'使用摄像头');
+ progressHand(canStep?0:1);
+ setHint(cameraNote||cameraPhases[cameraPhase]?.[1]||(!canStep?'请等画面转换完成':cameraStop?'请将手放入镜头':'可直接点击画面或下方按钮'));
+}
+function clearPose(){
+ meter.clear();lastAngle=null;rotated=0;seenAt=-Infinity;searchSince=null;
 }
 function stepHand(){
  if(mode!=='hand'||!canStep)return;
  if(step===5){play(34.2);return}
- trace=[];step++;stepAt=performance.now();stable=0;canStep=false;lastAngle=null;rotated=0;
+ clearPose();step++;stepAt=performance.now();canStep=false;
  anchor(stages[step][2]);winding=0;musicAt(t);guide()
 }
 function spin(angle){
@@ -265,54 +314,77 @@ function spin(angle){
   winding+=delta;rotated+=Math.abs(delta)
  }
  lastAngle=angle;
+ progressHand(rotated/2.6);
  if(rotated>2.6&&canStep)stepHand()
 }
-let trace=[];
-function traceCircle(a,now){
- trace=trace.filter(p=>now-p.stamp<2700);
- const p=trace[trace.length-1];
- if(p&&Math.hypot(a.tipX-p.x,a.tipY-p.y)<.017)return;
- trace.push({x:a.tipX,y:a.tipY,stamp:now});
- if(trace.length<6)return;
- const xs=trace.map(p=>p.x),ys=trace.map(p=>p.y);
- if(Math.max(...xs)-Math.min(...xs)<.065||Math.max(...ys)-Math.min(...ys)<.065)return;
- const cx=(Math.max(...xs)+Math.min(...xs))/2,cy=(Math.max(...ys)+Math.min(...ys))/2;
- let arc=0,last;
- for(const q of trace){
-   const angle=Math.atan2(q.y-cy,q.x-cx);
-   if(last!==undefined)arc+=Math.atan2(Math.sin(angle-last),Math.cos(angle-last));
-   last=angle
- }
- winding=arc;
- if(Math.abs(arc)>3.9)stepHand()
-}
+const hints=['手心朝向镜头，手指自然分开','只伸出食指，慢慢画一个大圆','让拇指和食指的指尖相碰','四指收拢，握紧拳头','两只手掌朝前，向两侧分开','双手拇指相接，食指在上方相碰'];
 function observe(a,now){
  if(mode!=='hand'||!cameraStop)return;
- if(!camLoaded){camLoaded=true;guide()}
- if(!a){stable=0;lastAngle=null;return}
+ cameraPhase='active';
+ if(a){
+   seenAt=now;searchSince=null;
+   cameraStatus(a.two?'已识别双手':'已识别单手','tracking');
+ }else if(now-seenAt>300)cameraStatus('未检测到手','searching');
  if(!canStep)return;
- if(step===1&&a.pointer){traceCircle(a,now);return}
- if(step===2)winding=clamp((.95-a.pinch)*5,0,5);
- const ok=[a.palm,false,a.pinch<.34&&!a.fist,a.fist,a.apart,a.heart][step];
- if(!ok)stable=0;
- else if(!stable)stable=now;
- else if(now-stable>300)stepHand();
+ if(dialogOpen()){meter.clear();progressHand(0);return}
+ const result=meter.update(step,a,now);
+ if(step===1&&result.matched)winding=result.arc;
+ if(step===2&&a)winding=clamp((.95-Math.min(...a.signals.map(h=>h.pinch)))*5,0,5);
+ progressHand(result.progress);
+ if(result.progress>=1){stepHand();return}
+ if(!a&&now-seenAt<=300)return;
+ let hint=hints[step];
+ if(!a){
+   searchSince??=now;
+   hint=step>=4?'请后退一点，让双手都进入镜头':'请将整只手放入镜头，保持光线充足';
+   if(now-searchSince>5500)hint='若预览是黑屏，请检查镜头遮挡开关';
+ }else if(step>=4&&!a.two)hint='请将另一只手也放入镜头';
+ else if(result.matched)hint=step===1?'继续沿同一方向画圈':'保持这个动作…';
+ else if(a.signals.every(h=>h.size<.065))hint='手离镜头太远，请靠近一点';
+ setHint(hint);
 }
-function tapOnly(){
- stopCam();guide()
+function tapOnly(note=''){
+ stopCam();clearPose();cameraNote=note;guide()
+}
+function previewVisible(visible){
+ $('cameraPanel').classList.toggle('collapsed',!visible);
+ $('togglePreview').setAttribute('aria-expanded',String(visible));
+ const text=visible?'隐藏预览，继续识别':'显示预览';
+ label('togglePreview',visible?'eye':'eyeOff',text);
+ $('togglePreview').title=text;
+}
+function startCamera(deviceId=''){
+ if(mode!=='hand')return;
+ stopCam();clearPose();
+ if(!isWeb&&!window.inlineHands){tapOnly('请使用独立 HTML 版或通过本机预览地址开启摄像头');return}
+ show('cameraPanel');previewVisible(true);
+ cameraPhase='permission';cameraStatus(cameraPhases.permission[0]);
+ cameraStop=handCamera({
+   deviceId,view:$('viewfinder'),overlay:$('skeleton'),signal:observe,
+   state(phase){
+     cameraPhase=phase;cameraStatus(cameraPhases[phase][0]);guide()
+   },
+   devices(list,current){
+     const select=$('cameraList');
+     select.replaceChildren(...list.map((d,i)=>new Option(d.label||'摄像头 '+(i+1),d.deviceId,false,d.deviceId===current)));
+     show('cameraList',list.length>1);
+   },
+   failed:tapOnly
+ });
+ guide()
 }
 function gestures(cam){
- reset();mode='hand';t=-1;step=0;stepAt=performance.now();stable=0;canStep=true;
+ reset();mode='hand';t=-1;step=0;stepAt=performance.now();clearPose();canStep=true;
  draft=shared||{name:'',wish:'',past:''};historyText();
- if(cam&&!isWeb&&!window.inlineHands){toast('从本机开启摄像头，请打开 release 里的独立 HTML 版');cam=false}
- if(cam){
-   cameraStop=handCamera(observe,()=>{tapOnly();toast('摄像头或模型不可用，已切换为触控')})
- }
- guide();ui()
+ if(cam)startCamera();else guide();
+ ui()
 }
 listen('gesture',()=>openPanel('consent'));
 listen('withCam',()=>gestures(true));listen('withTap',()=>gestures(false));
-listen('disableCamera',tapOnly);
+listen('disableCamera',()=>tapOnly());
+listen('retryCamera',()=>startCamera());
+listen('togglePreview',()=>previewVisible($('cameraPanel').classList.contains('collapsed')));
+$('cameraList').onchange=e=>startCamera(e.target.value);
 listen('handStep',stepHand);
 const contacts=new Map();let pinchDist=0;
 function spacing(){const [a,b]=contacts.values();return Math.hypot(a.x-b.x,a.y-b.y)}
@@ -347,7 +419,7 @@ window.addEventListener('pointermove',e=>{
  if(mode==='hand'&&step===2&&contacts.size===2){winding=clamp((1-spacing()/Math.max(1,pinchDist))*11,0,5);if(spacing()<.68*pinchDist)stepHand()}
 });
 window.addEventListener('keydown',e=>{
- if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||dialogOpen())return;
+ if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||dialogOpen()||e.target.tagName==='SELECT')return;
  hud();
  if(e.code==='Escape'&&!document.fullscreenElement)home();
  if(e.code==='KeyM')$('music').click();
@@ -389,10 +461,11 @@ function timeline(now){
    const [, ,from,to]=stages[step],delta=(now-stepAt)/1000;
    const duration=to-from;
    t=Math.min(to,from+delta);
-   if(delta>=duration&&!canStep){canStep=true;audio.pause();guide()}
-   $('handStep').disabled=!canStep;
-   $('handStep').style.opacity=canStep?1:.52;
- }else if(mode==='hand'){$('handStep').disabled=false;$('handStep').style.opacity=1}
+   if(delta>=duration&&!canStep){canStep=true;audio.pause();searchSince=null;guide()}
+   else if(!canStep&&!cameraNote&&!cameraPhases[cameraPhase]){
+     setHint(Math.ceil(duration-delta)+' 秒后继续 · '+stages[step][0].split('，')[0])
+   }
+ }
  if(mode==='movie'||mode==='hand')overlays(now)
 }
 let last=0,n=0,sum=0,hiddenAt=0;
@@ -420,7 +493,7 @@ function frame(now){
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){
    hiddenAt=performance.now();audio.pause();clearTimeout(holdTimer);hold=0;
-   if(mode==='hand'&&cameraStop)tapOnly()
+   if(mode==='hand'&&cameraStop)tapOnly('切到后台后相机已关闭，可重新开启')
  }else{
    last=performance.now();let delta=last-hiddenAt;startAt+=delta;stepAt+=delta;reverseAt+=delta;
    if(live)keepAwake();
