@@ -69,9 +69,36 @@ function ui(){
 }
 function volume(){audio.volume=Number($('volume').value);audio.muted=muted||audio.loop;label('music',muted||!audio.volume?'mute':'sound',muted?'开启音乐':'静音')}
 volume();
+// Keep normal playback continuous. Only a live countdown must follow wall time.
+let nextLiveSync=0,lastAudioTime=-1,lastProgress=0;
+function movieTime(now,elapsed,previous,isLive,track){
+ if(track.ended&&!isLive)return 45;
+ if(track.paused||track.seeking||track.readyState<2||track.error)return elapsed;
+ const drift=track.currentTime-elapsed;
+ if(isLive){
+   if(now>=nextLiveSync&&Math.abs(drift)>1&&track.readyState>=3&&elapsed<44){
+     nextLiveSync=now+5000;
+     track.currentTime=elapsed;
+   }
+   return elapsed;
+ }
+ // Smooth coarse media timestamps without moving the soundtrack or rewinding.
+ if(track.currentTime!==lastAudioTime){
+   lastAudioTime=track.currentTime;
+   lastProgress=now;
+ }
+ // Keep visuals moving if the browser reports a stale audio position.
+ if(now-lastProgress>600)return elapsed;
+ const adjustment=clamp(drift*.15,-.04,.04);
+ return Math.max(previous,elapsed+adjustment);
+}
 function musicAt(sec){
+ lastAudioTime=-1;
+ nextLiveSync=performance.now()+2500;
  if(sec>=45||sec<0){audio.pause();return}
- try{audio.currentTime=sec}catch{}
+ if(audio.ended||Math.abs(audio.currentTime-sec)>.04){
+   try{audio.currentTime=sec}catch{}
+ }
  audio.play().catch(e=>{if(e.name==='NotAllowedError')toast('轻触画面开启声音')})
 }
 function anchor(sec){origin=t=sec;startAt=performance.now();dirty=true}
@@ -353,9 +380,10 @@ function timeline(now){
     $('backwards').textContent=sec<7.45?'':sec<10.43?'如果时间可以倒流，你最想改变什么？':'时间无法重来，但你可以重新开始。';
     if(sec>13.4){play(6.8);return}
    }else if(!paused&&!ending){
-    t=live?Math.max(0,18-remaining()):origin+Math.max(0,now-startAt)/1000;
+    const elapsed=live?Math.max(0,18-remaining()):origin+Math.max(0,now-startAt)/1000;
+    t=movieTime(now,elapsed,t,live,audio);
+    if(!live)origin+=t-elapsed;
     if(t>=45){ending=true;live=false;audio.pause();t=45;wakeLock?.release();ui()}
-    else if(!audio.paused&&audio.readyState>=2&&Math.abs(audio.currentTime-t)>.23&&!audio.seeking)audio.currentTime=t;
    }
  }else if(mode==='hand'&&step!==0){
    const [, ,from,to]=stages[step],delta=(now-stepAt)/1000;

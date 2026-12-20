@@ -32,4 +32,24 @@ assert(data.stars.length/8>=100000)
 for(let a of Object.values(data))assert(a.every(Number.isFinite))
 for(let [,name] of read('index.html').matchAll(/(?:href|src)="([^"]+)"/g))assert(fs.existsSync(name),name)
 assert(fs.statSync('models/hand.task').size>7e6)
+const movieTime=new Function(part('const clamp=', 'const pad=')+part('let nextLiveSync','function musicAt')+';return movieTime')()
+let jumps=0,position=0,visual=0
+const track={readyState:4,get currentTime(){return position},set currentTime(v){jumps++;position=v}}
+for(let frame=1;frame<=2400;frame++){
+ position=Math.max(0,Math.floor(frame/6)/10-.5)
+ const next=movieTime(frame*1000/60,visual+1/60,visual,false,track)
+ assert(next>=visual)
+ visual=next
+}
+assert.equal(jumps,0)
+assert(Math.abs(visual-position)<.15)
+assert.equal(movieTime(42000,41,40,false,track),41)
+assert.equal(movieTime(0,4,3,false,{paused:true}),4)
+assert.equal(movieTime(0,44.9,44.8,false,{ended:true}),45)
+for(let ms=0;ms<10000;ms+=100){
+ position=ms/1000
+ assert.equal(movieTime(ms,position+2,0,true,track),ms/1000+2)
+}
+assert.equal(jumps,2)
+console.log('PASS · continuous soundtrack, monotonic animation, live seek cooldown')
 console.log('PASS · Beijing clock, wishes, privacy, hand poses, geometry, camera, local assets')
